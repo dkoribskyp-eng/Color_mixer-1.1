@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chromix — Color Mixer</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS
+       ============================================================ */
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap');
+
+    :root {
+      --bg:         #f5f0e8;
+      --surface:    #ede8de;
+      --border:     #c8bfaa;
+      --ink:        #2a2520;
+      --ink-dim:    #7a7068;
+      --accent:     #d45f1a;
+      --radius-sm:  6px;
+      --radius-md:  14px;
+      --radius-lg:  22px;
+      --shadow:     0 2px 12px rgba(42,37,32,0.10);
+      --transition: 0.28s cubic-bezier(0.34,1.56,0.64,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 60px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+    }
+
+    /* ============================================================
+       HEADER
+       ============================================================ */
+    header { text-align: center; margin-bottom: 36px; }
+    header h1 {
+      font-family: 'Fraunces', serif;
+      font-size: 2.6rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    header h1 span { color: var(--accent); font-style: italic; }
+    header p {
+      font-size: 0.78rem;
+      color: var(--ink-dim);
+      margin-top: 6px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* ============================================================
+       LAYOUT
+       ============================================================ */
+    .app {
+      width: 100%;
+      max-width: 860px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 660px) { .app { grid-template-columns: 1fr; } }
+
+    /* ============================================================
+       CARD
+       ============================================================ */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .card-label {
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      margin-bottom: 16px;
+    }
+
+    /* ============================================================
+       MODE TOGGLE
+       ============================================================ */
+    .mode-card {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .mode-info { flex: 1; min-width: 160px; }
+    .mode-title { font-family: 'Fraunces', serif; font-size: 1.1rem; font-weight: 600; }
+    .mode-desc { font-size: 0.72rem; color: var(--ink-dim); margin-top: 3px; line-height: 1.5; }
+    .toggle-wrap { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; }
+    .toggle-label { color: var(--ink-dim); transition: color 0.2s; }
+    .toggle-label.active { color: var(--ink); font-weight: 500; }
+
+    .toggle { position: relative; width: 52px; height: 28px; cursor: pointer; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0;
+      background: #b0c4de;
+      border-radius: 99px;
+      transition: background 0.3s;
+    }
+    .toggle input:checked ~ .toggle-track { background: #ffa040; }
+    .toggle-thumb {
+      position: absolute;
+      top: 4px; left: 4px;
+      width: 20px; height: 20px;
+      background: white;
+      border-radius: 50%;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      transition: transform 0.3s var(--transition);
+    }
+    .toggle input:checked ~ .toggle-thumb { transform: translateX(24px); }
+
+    /* ============================================================
+       PREVIEW
+       ============================================================ */
+    .preview-card { grid-column: 1 / -1; }
+    .preview-box {
+      height: 120px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(0,0,0,0.08);
+      transition: background-color 0.4s ease;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden;
+    }
+    .preview-box::after {
+      content: ''; position: absolute; inset: 0; border-radius: inherit;
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.12), inset 0 -1px 3px rgba(255,255,255,0.3);
+      pointer-events: none;
+    }
+    .preview-hex {
+      font-family: 'DM Mono', monospace; font-size: 0.85rem;
+      color: rgba(255,255,255,0.85); text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+      mix-blend-mode: difference; letter-spacing: 0.1em; user-select: all;
+    }
+    .preview-empty { font-size: 0.75rem; color: var(--ink-dim); letter-spacing: 0.06em; }
+
+    /* ============================================================
+       CONTROLS
+       ============================================================ */
+    .controls-row { display: flex; gap: 10px; align-items: stretch; }
+
+    .picker-wrap {
+      position: relative; width: 52px; height: 48px;
+      border-radius: var(--radius-sm); overflow: hidden;
+      flex-shrink: 0; border: 2px solid var(--border);
+      cursor: pointer; transition: border-color 0.2s;
+    }
+    .picker-wrap:hover { border-color: var(--ink); }
+    .picker-wrap input[type="color"] {
+      position: absolute; inset: -8px;
+      width: calc(100% + 16px); height: calc(100% + 16px);
+      opacity: 0; cursor: pointer;
+    }
+    .picker-swatch { position: absolute; inset: 0; transition: background 0.15s; pointer-events: none; }
+
+    /* ============================================================
+       PALETTE SLOTS
+       ============================================================ */
+    .palette-row { display: flex; gap: 8px; margin-top: 10px; }
+    .palette-slot {
+      position: relative; flex: 1; height: 40px;
+      border-radius: var(--radius-sm); border: 2px dashed var(--border);
+      cursor: pointer; transition: border-color 0.18s, transform 0.15s, box-shadow 0.18s;
+      overflow: hidden; background: white;
+    }
+    .palette-slot.empty::after {
+      content: '+'; position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; color: var(--border); pointer-events: none;
+    }
+    .palette-slot:not(.empty) { border-style: solid; border-color: transparent; }
+    .palette-slot:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.14); }
+    .palette-slot.selected {
+      border-color: var(--ink) !important;
+      border-style: solid !important;
+      box-shadow: 0 0 0 3px rgba(42,37,32,0.15);
+    }
+    .palette-slot input[type="color"] {
+      position: absolute; inset: -10px;
+      width: calc(100% + 20px); height: calc(100% + 20px);
+      opacity: 0; cursor: pointer;
+    }
+    .palette-hint {
+      font-size: 0.65rem; color: var(--ink-dim);
+      text-align: center; margin-top: 4px;
+      letter-spacing: 0.06em; min-height: 14px;
+    }
+
+    /* ============================================================
+       SLIDER
+       ============================================================ */
+    .slider-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .slider-row label { font-size: 0.72rem; color: var(--ink-dim); white-space: nowrap; }
+    .slider-row input[type="range"] {
+      flex: 1; -webkit-appearance: none; height: 4px;
+      border-radius: 2px; background: var(--border); outline: none; cursor: pointer;
+    }
+    .slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px;
+      border-radius: 50%; background: var(--ink);
+      border: 2px solid var(--bg); box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    }
+    .slider-val { font-size: 0.72rem; color: var(--ink-dim); width: 28px; text-align: right; }
+
+    /* ============================================================
+       BUTTONS
+       ============================================================ */
+    .btn {
+      flex: 1; padding: 12px 18px;
+      border-radius: var(--radius-sm); border: 1.5px solid var(--border);
+      background: white; color: var(--ink);
+      font-family: 'DM Mono', monospace; font-size: 0.78rem;
+      cursor: pointer; letter-spacing: 0.04em;
+      transition: background 0.15s, transform 0.1s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--bg); border-color: var(--ink); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+    .btn-primary:hover { background: #3d342d; }
+    .btn-danger { border-color: #c0392b; color: #c0392b; }
+    .btn-danger:hover { background: #fff5f5; }
+    .action-row { display: flex; gap: 8px; margin-top: 10px; }
+
+    /* ============================================================
+       NOISE TOGGLE
+       ============================================================ */
+    .noise-wrap { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 0.72rem; color: var(--ink-dim); }
+    .noise-wrap input[type="checkbox"] { accent-color: var(--ink); width: 14px; height: 14px; cursor: pointer; }
+
+    /* ============================================================
+       DROP HISTORY
+       ============================================================ */
+    .drops-container { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; align-content: flex-start; }
+    .drop-group {
+      display: flex; align-items: center; gap: 6px;
+      background: white; border: 1px solid var(--border);
+      border-radius: 99px; padding: 5px 11px 5px 7px;
+      animation: pop-in 0.25s var(--transition) both;
+    }
+    @keyframes pop-in {
+      from { transform: scale(0.6); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+    .drop-dot {
+      width: 20px; height: 20px; border-radius: 50%;
+      border: 1.5px solid rgba(0,0,0,0.12); flex-shrink: 0; position: relative;
+    }
+    .drop-dot::after {
+      content: ''; position: absolute; top: 3px; left: 4px;
+      width: 6px; height: 4px; border-radius: 50%;
+      background: rgba(255,255,255,0.5); transform: rotate(-30deg);
+    }
+    .drop-count { font-size: 0.72rem; color: var(--ink-dim); }
+    .no-drops { font-size: 0.75rem; color: var(--ink-dim); font-style: italic; padding: 14px 0; }
+
+    /* ============================================================
+       STATS
+       ============================================================ */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-item { background: white; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
+    .stat-label { font-size: 0.62rem; color: var(--ink-dim); letter-spacing: 0.1em; text-transform: uppercase; }
+    .stat-value { font-size: 1.1rem; font-family: 'Fraunces', serif; margin-top: 2px; }
+    .ratio-bars { margin-top: 16px; }
+    .ratio-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+    .ratio-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.15); }
+    .ratio-track { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .ratio-fill { height: 100%; border-radius: 3px; transition: width 0.35s ease; }
+    .ratio-pct { font-size: 0.68rem; color: var(--ink-dim); width: 32px; text-align: right; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Chro<span>mix</span></h1>
+    <p>Interactive Color Mixing Simulator</p>
+  </header>
+
+  <div class="app">
+
+    <!-- MODE TOGGLE -->
+    <div class="card mode-card">
+      <div class="mode-info">
+        <div class="mode-title" id="modeTitle">Paint Mode</div>
+        <div class="mode-desc" id="modeDesc">Subtractive mixing — colors get darker and muddier as pigments combine.</div>
+      </div>
+      <div class="toggle-wrap">
+        <span class="toggle-label active" id="labelPaint">🎨 Paint</span>
+        <label class="toggle">
+          <input type="checkbox" id="modeToggle">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <span class="toggle-label" id="labelLight">💡 Light</span>
+      </div>
+    </div>
+
+    <!-- COLOR PREVIEW -->
+    <div class="card preview-card">
+      <div class="card-label">Mixed Color</div>
+      <div class="preview-box" id="previewBox">
+        <span class="preview-empty" id="previewEmpty">Add a drop to begin</span>
+        <span class="preview-hex"   id="previewHex"   style="display:none"></span>
+      </div>
+    </div>
+
+    <!-- ADD COLOR -->
+    <div class="card">
+      <div class="card-label">Add Color</div>
+      <div class="palette-row" id="paletteRow"></div>
+      <div class="palette-hint" id="paletteHint">Click a slot to select · Right-click to clear</div>
+      <div class="controls-row" style="margin-top:12px">
+        <div class="picker-wrap">
+          <input type="color" id="colorPicker" value="#e63946">
+          <div class="picker-swatch" id="pickerSwatch" style="background:#e63946"></div>
+        </div>
+        <button class="btn btn-primary" id="addDropBtn">+ Add Drop</button>
+      </div>
+      <div class="slider-row">
+        <label for="strengthSlider">Mixing strength</label>
+        <input type="range" id="strengthSlider" min="0" max="100" value="75">
+        <span class="slider-val" id="strengthVal">75</span>
+      </div>
+      <div class="noise-wrap">
+        <input type="checkbox" id="noiseToggle" checked>
+        <label for="noiseToggle">Pigment imperfections (subtle noise)</label>
+      </div>
+      <div class="action-row" style="margin-top:16px">
+        <button class="btn"            id="undoBtn">↩ Undo</button>
+        <button class="btn btn-danger" id="resetBtn">⊘ Reset</button>
+      </div>
+    </div>
+
+    <!-- DROP HISTORY -->
+    <div class="card">
+      <div class="card-label">Drop History</div>
+      <div class="drops-container" id="dropsContainer">
+        <span class="no-drops" id="noDrops">No drops yet…</span>
+      </div>
+    </div>
+
+    <!-- MIX BREAKDOWN -->
+    <div class="card" style="grid-column: 1 / -1">
+      <div class="card-label">Mix Breakdown</div>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="stat-label">Total Drops</div>
+          <div class="stat-value" id="statTotal">0</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Unique Colors</div>
+          <div class="stat-value" id="statUnique">0</div>
+        </div>
+      </div>
+      <div class="ratio-bars" id="ratioBars"></div>
+    </div>
+
+  </div>
+
+  <script>
+    /* ============================================================
+       COLOR UTILITIES  (hex ↔ rgb, gamma)
+       ============================================================ */
+
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+
+    function rgbToHex({ r, g, b }) {
+      return '#' + [r, g, b]
+        .map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    /** sRGB channel (0–255) → linear light (0–1) */
+    function linearise(v) {
+      v = v / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+
+    /** Linear light (0–1) → sRGB (0–1) */
+    function deLinearise(v) {
+      v = Math.max(0, Math.min(1, v));
+      return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    }
+
+    /* ============================================================
+       ADDITIVE (LIGHT) MIXING
+       Weighted RGB average biased toward the per-channel maximum,
+       so adding more light sources increases brightness.
+       ============================================================ */
+
+    function mixAdditive(drops, strength) {
+      if (!drops.length) return null;
+      const total = drops.length;
+      let r = 0, g = 0, b = 0;
+      for (const hex of drops) {
+        const c = hexToRgb(hex);
+        r += c.r; g += c.g; b += c.b;
+      }
+      const avg = { r: r / total, g: g / total, b: b / total };
+      const maxR = Math.max(...drops.map(h => hexToRgb(h).r));
+      const maxG = Math.max(...drops.map(h => hexToRgb(h).g));
+      const maxB = Math.max(...drops.map(h => hexToRgb(h).b));
+      return {
+        r: avg.r + (maxR - avg.r) * strength * 0.5,
+        g: avg.g + (maxG - avg.g) * strength * 0.5,
+        b: avg.b + (maxB - avg.b) * strength * 0.5,
+      };
+    }
+
+    /* ============================================================
+       SUBTRACTIVE (PAINT) MIXING — Hybrid Spectral Kubelka-Munk
+       -------------------------------------------------------
+       Each colour is upsampled to a 7-band spectral reflectance
+       curve (400–700 nm). Bands are mixed in K/S space, recovered
+       via CIE XYZ → sRGB, then blended 50/50 with a simpler
+       3-channel KM result to avoid over-darkening.
+       ============================================================ */
+
+    const BANDS = 7;
+
+    /**
+     * RGB (linear, 0–1) → 7-band spectral reflectance.
+     * Rows are normalised so white → 1.0 in every band,
+     * black → 0.0, fixing the "white looks grey" bug.
+     */
+    function rgbToSpectral(r, g, b) {
+      const w = [
+        [0.02, 0.02, 0.60],  // 400 nm — mostly blue
+        [0.02, 0.10, 0.85],  // 450 nm — blue peak
+        [0.02, 0.72, 0.20],  // 500 nm — cyan / green rising
+        [0.10, 0.90, 0.05],  // 550 nm — green peak
+        [0.70, 0.25, 0.02],  // 600 nm — yellow / orange
+        [0.95, 0.05, 0.01],  // 650 nm — red peak
+        [0.85, 0.02, 0.01],  // 700 nm — deep red
+      ];
+      return w.map(([wr, wg, wb]) => {
+        const sum  = wr + wg + wb;
+        const refl = (wr / sum) * r + (wg / sum) * g + (wb / sum) * b;
+        return Math.max(0.001, Math.min(0.999, refl));
+      });
+    }
+
+    /** 7-band spectral reflectance → sRGB { r, g, b } 0–255 via CIE XYZ / D65. */
+    function spectralToRgb(spec) {
+      const xBar = [0.1733, 0.3362, 0.0049, 0.4335, 1.0622, 0.2835, 0.0041];
+      const yBar = [0.0048, 0.0380, 0.3230, 0.9950, 0.6310, 0.1070, 0.0012];
+      const zBar = [0.8760, 1.7721, 0.2720, 0.0088, 0.0008, 0.0000, 0.0000];
+      const ill  = [0.847,  0.956,  1.022,  1.000,  0.957,  0.917,  0.830];
+      let X = 0, Y = 0, Z = 0, Yn = 0;
+      for (let i = 0; i < BANDS; i++) {
+        X  += spec[i] * xBar[i] * ill[i];
+        Y  += spec[i] * yBar[i] * ill[i];
+        Z  += spec[i] * zBar[i] * ill[i];
+        Yn += yBar[i] * ill[i];
+      }
+      X /= Yn; Y /= Yn; Z /= Yn;
+      const lr =  3.2406 * X - 1.5372 * Y - 0.4986 * Z;
+      const lg = -0.9689 * X + 1.8758 * Y + 0.0415 * Z;
+      const lb =  0.0557 * X - 0.2040 * Y + 1.0570 * Z;
+      return {
+        r: Math.round(deLinearise(lr) * 255),
+        g: Math.round(deLinearise(lg) * 255),
+        b: Math.round(deLinearise(lb) * 255),
+      };
+    }
+
+    /** Reflectance → K/S (Kubelka-Munk forward) */
+    function reflToKS(R) {
+      R = Math.max(0.001, Math.min(0.999, R));
+      return (1 - R) * (1 - R) / (2 * R);
+    }
+
+    /** K/S → Reflectance (Kubelka-Munk inverse) */
+    function ksToRefl(ks) {
+      return 1 + ks - Math.sqrt(ks * ks + 2 * ks);
+    }
+
+    function mixSubtractive(drops, strength) {
+      if (!drops.length) return null;
+      const total  = drops.length;
+      const weight = 1 / total;
+
+      // --- Spectral KM pass (7 bands) ---
+      const ksSpectral = new Array(BANDS).fill(0);
+      for (const hex of drops) {
+        const { r, g, b } = hexToRgb(hex);
+        const spec = rgbToSpectral(linearise(r), linearise(g), linearise(b));
+        for (let i = 0; i < BANDS; i++) ksSpectral[i] += reflToKS(spec[i]);
+      }
+      const spectralRgb = spectralToRgb(ksSpectral.map(ks => ksToRefl(ks * weight)));
+
+      // --- Simple 3-channel KM pass ---
+      let ksR = 0, ksG = 0, ksB = 0;
+      for (const hex of drops) {
+        const { r, g, b } = hexToRgb(hex);
+        ksR += reflToKS(linearise(r));
+        ksG += reflToKS(linearise(g));
+        ksB += reflToKS(linearise(b));
+      }
+      const simpleR = Math.round(deLinearise(ksToRefl(ksR * weight)) * 255);
+      const simpleG = Math.round(deLinearise(ksToRefl(ksG * weight)) * 255);
+      const simpleB = Math.round(deLinearise(ksToRefl(ksB * weight)) * 255);
+
+      // --- 50/50 blend of both KM passes ---
+      const blendR = simpleR + (spectralRgb.r - simpleR) * 0.5;
+      const blendG = simpleG + (spectralRgb.g - simpleG) * 0.5;
+      const blendB = simpleB + (spectralRgb.b - simpleB) * 0.5;
+
+      // --- Strength slider: interpolate against plain RGB average ---
+      const rawR = drops.reduce((s, h) => s + hexToRgb(h).r, 0) / total;
+      const rawG = drops.reduce((s, h) => s + hexToRgb(h).g, 0) / total;
+      const rawB = drops.reduce((s, h) => s + hexToRgb(h).b, 0) / total;
+
+      return {
+        r: rawR + (blendR - rawR) * strength,
+        g: rawG + (blendG - rawG) * strength,
+        b: rawB + (blendB - rawB) * strength,
+      };
+    }
+
+    /* ============================================================
+       APPLICATION STATE
+       ============================================================ */
+
+    const state = {
+      drops:    [],       // one hex string per drop, in order
+      mode:     'paint',  // 'paint' | 'light'
+      strength: 0.75,     // mixing strength 0–1
+      noise:    true,     // pigment imperfection noise
+    };
+
+    /* ============================================================
+       PALETTE  (4 quick-access color slots)
+       ============================================================ */
+
+    const PALETTE_SIZE = 4;
+    const palette      = Array(PALETTE_SIZE).fill(null);
+    let   activeSlot   = -1;
+
+    function buildPalette() {
+      paletteRow.innerHTML = '';
+      palette.forEach((color, i) => {
+        const slot = document.createElement('div');
+        slot.className = 'palette-slot' + (color ? '' : ' empty') + (i === activeSlot ? ' selected' : '');
+        slot.title = color
+          ? `Slot ${i + 1}: ${color.toUpperCase()} — click to select, right-click to clear`
+          : `Slot ${i + 1}: click to assign a color`;
+        if (color) slot.style.background = color;
+
+        const picker = document.createElement('input');
+        picker.type  = 'color';
+        picker.value = color || '#ffffff';
+
+        slot.addEventListener('click', () => color ? selectSlot(i) : picker.click());
+        slot.addEventListener('dblclick', () => { if (color) picker.click(); });
+        slot.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          palette[i] = null;
+          if (activeSlot === i) activeSlot = -1;
+          buildPalette();
+        });
+        picker.addEventListener('input', (ev) => {
+          ev.stopPropagation();
+          palette[i] = picker.value;
+          slot.style.background = picker.value;
+          slot.classList.remove('empty');
+        });
+        picker.addEventListener('change', (ev) => {
+          ev.stopPropagation();
+          palette[i] = picker.value;
+          buildPalette();
+          selectSlot(i);
+        });
+
+        slot.appendChild(picker);
+        paletteRow.appendChild(slot);
+      });
+
+      paletteHint.textContent = (activeSlot >= 0 && palette[activeSlot])
+        ? `Slot ${activeSlot + 1} active · dbl-click to recolor · right-click to clear`
+        : 'Click empty slot to assign · click filled to select · right-click to clear';
+    }
+
+    function selectSlot(i) {
+      if (palette[i] === null) return;
+      activeSlot = i;
+      colorPicker.value = palette[i];
+      pickerSwatch.style.background = palette[i];
+      buildPalette();
+    }
+
+    /* ============================================================
+       NOISE
+       ============================================================ */
+
+    function applyNoise(rgb) {
+      if (!state.noise || state.drops.length < 2) return rgb;
+      const mag = 4 * (state.drops.length / (state.drops.length + 8));
+      return {
+        r: rgb.r + (Math.random() - 0.5) * mag,
+        g: rgb.g + (Math.random() - 0.5) * mag,
+        b: rgb.b + (Math.random() - 0.5) * mag,
+      };
+    }
+
+    /* ============================================================
+       RENDER
+       ============================================================ */
+
+    function render() {
+      const { drops } = state;
+
+      let mixed = state.mode === 'light'
+        ? mixAdditive(drops, state.strength)
+        : mixSubtractive(drops, state.strength);
+      if (mixed) mixed = applyNoise(mixed);
+
+      // Preview box
+      if (!mixed) {
+        previewBox.style.backgroundColor = 'transparent';
+        previewEmpty.style.display = 'inline';
+        previewHex.style.display   = 'none';
+      } else {
+        const hex = rgbToHex(mixed);
+        previewBox.style.backgroundColor = hex;
+        previewEmpty.style.display = 'none';
+        previewHex.style.display   = 'inline';
+        previewHex.textContent     = hex.toUpperCase();
+      }
+
+      // Drop history
+      dropsContainer.innerHTML = '';
+      if (!drops.length) { dropsContainer.appendChild(noDrops); return; }
+
+      const groups = {};
+      for (const hex of drops) groups[hex] = (groups[hex] || 0) + 1;
+      const seen = [];
+      for (const hex of drops) if (!seen.includes(hex)) seen.push(hex);
+
+      for (const hex of seen) {
+        const count = groups[hex];
+        const pill  = document.createElement('div');
+        pill.className = 'drop-group';
+        const dot = document.createElement('div');
+        dot.className = 'drop-dot';
+        dot.style.background = hex;
+        const lbl = document.createElement('span');
+        lbl.className  = 'drop-count';
+        lbl.textContent = count > 1 ? `×${count}` : hex.toUpperCase();
+        pill.appendChild(dot);
+        pill.appendChild(lbl);
+        dropsContainer.appendChild(pill);
+      }
+
+      // Stats
+      statTotal.textContent  = drops.length;
+      statUnique.textContent = Object.keys(groups).length;
+
+      // Ratio bars
+      ratioBars.innerHTML = '';
+      for (const hex of seen) {
+        const pct = Math.round((groups[hex] / drops.length) * 100);
+        const row = document.createElement('div');
+        row.className = 'ratio-bar-row';
+        const dot = document.createElement('div');
+        dot.className = 'ratio-dot';
+        dot.style.background = hex;
+        const track = document.createElement('div');
+        track.className = 'ratio-track';
+        const fill = document.createElement('div');
+        fill.className = 'ratio-fill';
+        fill.style.background = hex;
+        fill.style.width = pct + '%';
+        track.appendChild(fill);
+        const pctLbl = document.createElement('span');
+        pctLbl.className  = 'ratio-pct';
+        pctLbl.textContent = pct + '%';
+        row.appendChild(dot); row.appendChild(track); row.appendChild(pctLbl);
+        ratioBars.appendChild(row);
+      }
+    }
+
+    /* ============================================================
+       DOM REFS
+       ============================================================ */
+
+    const colorPicker    = document.getElementById('colorPicker');
+    const pickerSwatch   = document.getElementById('pickerSwatch');
+    const addDropBtn     = document.getElementById('addDropBtn');
+    const undoBtn        = document.getElementById('undoBtn');
+    const resetBtn       = document.getElementById('resetBtn');
+    const modeToggle     = document.getElementById('modeToggle');
+    const strengthSlider = document.getElementById('strengthSlider');
+    const strengthVal    = document.getElementById('strengthVal');
+    const noiseToggle    = document.getElementById('noiseToggle');
+    const previewBox     = document.getElementById('previewBox');
+    const previewEmpty   = document.getElementById('previewEmpty');
+    const previewHex     = document.getElementById('previewHex');
+    const dropsContainer = document.getElementById('dropsContainer');
+    const noDrops        = document.getElementById('noDrops');
+    const statTotal      = document.getElementById('statTotal');
+    const statUnique     = document.getElementById('statUnique');
+    const ratioBars      = document.getElementById('ratioBars');
+    const modeTitle      = document.getElementById('modeTitle');
+    const modeDesc       = document.getElementById('modeDesc');
+    const labelPaint     = document.getElementById('labelPaint');
+    const labelLight     = document.getElementById('labelLight');
+    const paletteRow     = document.getElementById('paletteRow');
+    const paletteHint    = document.getElementById('paletteHint');
+
+    /* ============================================================
+       EVENT HANDLERS
+       ============================================================ */
+
+    colorPicker.addEventListener('input', () => {
+      pickerSwatch.style.background = colorPicker.value;
+      if (activeSlot >= 0 && palette[activeSlot] !== colorPicker.value) {
+        activeSlot = -1;
+        buildPalette();
+      }
+    });
+
+    addDropBtn.addEventListener('click', () => {
+      state.drops.push(colorPicker.value);
+      addDropBtn.style.transform = 'scale(0.94)';
+      setTimeout(() => { addDropBtn.style.transform = ''; }, 120);
+      render();
+    });
+
+    undoBtn.addEventListener('click', () => {
+      if (state.drops.length) { state.drops.pop(); render(); }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      state.drops = [];
+      render();
+    });
+
+    modeToggle.addEventListener('change', () => {
+      state.mode = modeToggle.checked ? 'light' : 'paint';
+      if (state.mode === 'light') {
+        modeTitle.textContent = 'Light Mode';
+        modeDesc.textContent  = 'Additive mixing — colours brighten and combine like RGB light sources.';
+        labelPaint.classList.remove('active');
+        labelLight.classList.add('active');
+      } else {
+        modeTitle.textContent = 'Paint Mode';
+        modeDesc.textContent  = 'Subtractive mixing — colours get darker and muddier as pigments combine.';
+        labelLight.classList.remove('active');
+        labelPaint.classList.add('active');
+      }
+      render();
+    });
+
+    strengthSlider.addEventListener('input', () => {
+      state.strength = strengthSlider.value / 100;
+      strengthVal.textContent = strengthSlider.value;
+      render();
+    });
+
+    noiseToggle.addEventListener('change', () => {
+      state.noise = noiseToggle.checked;
+      render();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); undoBtn.click(); }
+      if (e.key === 'Enter') addDropBtn.click();
+      const slotIdx = parseInt(e.key) - 1;
+      if (slotIdx >= 0 && slotIdx < PALETTE_SIZE && palette[slotIdx]) selectSlot(slotIdx);
+    });
+
+    /* ============================================================
+       INIT
+       ============================================================ */
+
+    buildPalette();
+    render();
+  </script>
+</body>
+</html>
